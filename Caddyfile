@@ -1,5 +1,6 @@
 {
   admin off
+  default_sni {$APP_HOST}
   auto_https disable_redirects
 }
 https://{$APP_HOST}:8443 {
