@@ -7,6 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      workbox: { navigateFallbackDenylist: [/^\/api\//, /^\/health$/], runtimeCaching: [] },
       includeAssets: ["icon-192.png", "icon-512.png"],
       manifest: {
         name: "La Profumoteca Sync",

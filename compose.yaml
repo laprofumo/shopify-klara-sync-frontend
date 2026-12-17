@@ -1,0 +1,48 @@
+name: shopify-klara
+services:
+  backend:
+    build:
+      context: https://github.com/laprofumo/shopify-klara-sync-backend.git#truenas-connector-v2
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+      PORT: "3000"
+      CONNECTOR_ACCESS_TOKEN: ${CONNECTOR_ACCESS_TOKEN:?Zugangsschluessel setzen}
+      SHOPIFY_STORE_DOMAIN: ${SHOPIFY_STORE_DOMAIN:?Shopify-Domain setzen}
+      SHOPIFY_ADMIN_API_ACCESS_TOKEN: ${SHOPIFY_ADMIN_API_ACCESS_TOKEN:?Shopify-Token setzen}
+      SHOPIFY_API_VERSION: ${SHOPIFY_API_VERSION:-2026-10}
+      SHOPIFY_ONLINE_SOURCES: ${SHOPIFY_ONLINE_SOURCES:-web}
+      AUTO_CLOSE_ENABLED: ${AUTO_CLOSE_ENABLED:-true}
+      AUTO_CLOSE_FROM: ${AUTO_CLOSE_FROM:-}
+      ALLOWED_ORIGINS: https://${APP_HOST:?Host setzen}:${APP_PORT:-8443}
+    volumes:
+      - type: bind
+        source: ${CONNECTOR_DATA_PATH:?Dataset-Pfad setzen}
+        target: /data
+        bind:
+          create_host_path: false
+    security_opt:
+      - no-new-privileges:true
+  frontend:
+    build:
+      context: https://github.com/laprofumo/shopify-klara-sync-frontend.git#truenas-connector-v2
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    environment:
+      APP_HOST: ${APP_HOST:?Host setzen}
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${APP_PORT:-8443}:8443"
+    volumes:
+      - type: bind
+        source: ${CADDY_DATA_PATH:?TLS-Dataset-Pfad setzen}
+        target: /data
+        bind:
+          create_host_path: false
+      - caddy_config:/config
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  caddy_config:
