@@ -16,7 +16,7 @@ const input = "w-full rounded-xl border border-emerald-200 px-3 py-2 text-sm tex
 const primary = "w-full rounded-xl py-2.5 text-sm font-semibold bg-emerald-600 text-white disabled:bg-slate-200 disabled:text-slate-500 active:scale-[0.99] transition";
 const secondary = "w-full rounded-xl py-2 text-sm font-semibold border border-emerald-200 text-emerald-800 disabled:bg-slate-200 disabled:text-slate-500";
 const fields = [["gross","Umsatz brutto"],["vat","MWST"],["giftCards","Gutscheine verkauft"]];
-const auditLabels = {shopify_prepared:"Shopify-Tag vorbereitet",shopify_verified:"Shopify-Daten erneut geprüft",shopify_error:"Shopify-Abruffehler",klara_reference_saved:"Klara-Referenz gespeichert",day_ignored:"Tag ausgeblendet",day_restored:"Tag wieder eingeblendet",automatic_changed:"Automatik geändert",scheduler_initialized:"Automatik eingerichtet",import_started:"Historischer Import gestartet",import_completed:"Historischer Import beendet",import_paused:"Import pausiert",booking_blocked:"Buchung blockiert"};
+const auditLabels = {shopify_prepared:"Shopify-Tag vorbereitet",shopify_verified:"Shopify-Daten erneut geprüft",shopify_error:"Shopify-Abruffehler",klara_reference_saved:"Klara-Referenz gespeichert",day_ignored:"Tag ausgeblendet",day_restored:"Tag wieder eingeblendet",automatic_changed:"Automatik geändert",scheduler_initialized:"Automatik eingerichtet",import_started:"Historischer Import gestartet",import_completed:"Historischer Import beendet",import_paused:"Import pausiert",booking_blocked:"Buchung blockiert",booking_preview:"Buchungsvorschau erstellt",booking_booked:"Buchung bestätigt",booking_uncertain:"Schreibstatus unklar"};
 function App() {
   const [access,setAccess] = useState("");
   const [token,setToken] = useState("");
@@ -60,7 +60,7 @@ function App() {
   useEffect(()=>{if(!token)return;const timer=setInterval(()=>refresh(selectedDate,false),20000);return()=>clearInterval(timer);},[refresh,selectedDate,token]);
   async function login(e){
     e.preventDefault();setError("");setBusy(true);
-    try{const info=await api("/api/status","GET",undefined,access);if(info.klaraConnected!==false||info.storage!=="sqlite")throw Error("Backend-Version stimmt nicht mit der neuen Anwendung überein.");setSettings(info);setToken(access);setAccess("");}
+    try{const info=await api("/api/status","GET",undefined,access);if(info.storage!=="sqlite")throw Error("Backend-Version stimmt nicht mit der neuen Anwendung überein.");setSettings(info);setToken(access);setAccess("");}
     catch(e){setError(e.message);}finally{setBusy(false);}
   }
   const run = async (fn,message,{refreshAfter=true}={})=>{
@@ -108,7 +108,7 @@ function App() {
               </div>
               <div className="mt-3 space-y-1 text-xs text-emerald-700">
                 <p>Letzte Vorbereitung: {stamp(today?.shopifyAt)}</p>
-                <p>Klara-Buchung: <span className="font-semibold">deaktiviert</span></p>
+                <p>Klara-Buchung: <span className="font-semibold">{today?.bookingStatus==="booked"?"gebucht":today?.bookingStatus==="uncertain"||today?.bookingStatus==="reserved"?"manuell prüfen":settings?.klaraConnected?"Vorschau verfügbar – Versand gesperrt":"deaktiviert"}</span></p>
                 {today?.ignored&&<p>Tag ausgeblendet. <button className="underline" disabled={busy} onClick={()=>ignore(selectedDate,false)}>Wieder anzeigen</button></p>}
                 {today?.error&&<p className="text-red-700">{today.error}</p>}
                 {today?.shopify?.warnings?.map(w=><p key={w} className="text-amber-800">{w}</p>)}
@@ -116,7 +116,13 @@ function App() {
               </div>
               <div className="mt-3 space-y-2">
                 <button disabled={busy||!selectedDate} onClick={()=>prepare(selectedDate)} className={primary}>{busy?"Bitte warten …":"Shopify-Tagesabschluss vorbereiten"}</button>
-                <button disabled title="Klara-Schreibschnittstelle folgt später" className={primary}>Tagesabschluss an Klara senden</button>
+                <button disabled={busy||!settings?.klaraConnected||today?.ignored} onClick={()=>run(()=>api("/api/day/"+selectedDate+"/preview","POST"),"Klara-Vorschau erstellt. Keine Buchung ausgelöst.")} className={secondary}>Klara-Buchung prüfen und vorbereiten</button>
+                {today?.preview&&<div className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900 space-y-2">
+                  <p className="font-semibold">Buchungsvorschau (nicht gebucht)</p>
+                  {today.preview.expected.map(o=><div key={o.order} className="border-b border-emerald-100 pb-2"><p className="font-semibold">{o.order}</p><p>Soll 1101: {money(o.gross)}</p><p>Haben 3000: {money(o.net)}</p><p>Haben 2200: {money(o.vat)}</p></div>)}
+                  <p>Freigabe und MWST-Periodenprüfung erforderlich.</p>
+                </div>}
+                <button disabled={busy||!settings?.klaraWriteEnabled||!today?.preview||today?.ignored||today?.bookingStatus!=="not_connected"} onClick={()=>{if(window.confirm("Nur diese geprüfte Vorschau tatsächlich in Klara buchen?"))run(()=>api("/api/day/"+selectedDate+"/send","POST",{confirm:true,digest:today.preview.digest}),"Klara-Buchung bestätigt.");}} className={primary}>Tagesabschluss an Klara senden</button>
               </div>
               <div className="mt-4 border-t border-emerald-100 pt-3">
                 <button className="w-full text-left text-sm font-semibold text-emerald-900" aria-expanded={showKlara} onClick={()=>setShowKlara(!showKlara)}>Klara-Abgleich {showKlara?"−":"+"}</button>
